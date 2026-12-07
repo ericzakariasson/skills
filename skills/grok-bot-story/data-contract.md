@@ -85,7 +85,7 @@ Written by `collect_app_state.py` to `~/Downloads/grok-bot-story-app-state/`, co
 | `plugin-logo-cache/` | same folder name | sharp logos (usually 96 to 112 px) keyed by a hash that can't be mapped to a name; use them through `--dump-logos` plus `--icons` |
 | `link-favicon-cache/<sha256(host)>.json` `{expiresAt, dataUrl}` | same folder name | connector icons by known service hosts (often 16 to 32 px, so flagged as low-res) |
 
-Never read: `sand-secrets.json`, cookies, tokens, session or credential files, keychains, key files. Both scripts skip any file whose name or decoded key looks like one.
+Never read: the app's secrets file, cookies, tokens, session or credential files, keychains, key files. Both scripts skip any file whose name or decoded key looks like one.
 
 ## Avatar fields
 
@@ -118,3 +118,12 @@ The filled `page.tsx` is also compacted (indentation and whole-line comments rem
 3. Page download and clipboard access, so the share card can offer real Save and Copy buttons instead of right-click.
 4. Avatar rendering in Pages (photos and the app's own shape art).
 5. A name mapping for the plugin logo cache, or logos keyed by connector name.
+
+## Server-side history (transcript adapter)
+
+When the box's store.db files hold no transcript entries, `transcript_adapter.py build` writes a stand-in agent-data folder from ReadTranscript dumps and collect.py reads it through `GROK_BOT_AGENT_DATA`. Fields then come from:
+
+- Messages, hours, days, streak, crew counts: owner `<user_query>` turns with a `<timestamp>` that start with `[tNNNu]` or an answered-form marker. 4 or more in one bot sharing a minute are replayed copies and are dropped.
+- Connectors and their counts: CallDynamicTool calls to non-`cursor` namespaces seen in the transcripts.
+- `beyond.tasks`: Shell calls seen in the transcripts. `computerUse` and `browserPages` stay 0 because they are not visible there.
+- `totals.routines` / `routinesSetUp`: not visible to collect.py; filled by `transcript_adapter.py set-totals` from the routine breakdown of the usage report, or left 0 so the stat is dropped.
