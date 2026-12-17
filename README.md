@@ -16,6 +16,13 @@ Install a single skill:
 npx skills add ericzakariasson/skills --skill game-builder
 ```
 
+Install a bundle folder (`skills/ui` or `skills/codebase-eval`):
+
+```bash
+npx skills add https://github.com/ericzakariasson/skills/tree/main/skills/ui
+npx skills add https://github.com/ericzakariasson/skills/tree/main/skills/codebase-eval
+```
+
 List the available skills without installing anything:
 
 ```bash
@@ -33,16 +40,24 @@ npx skills add benjitaylor/skills --skill stageshow
 
 ## Skills
 
+### UI Craft (`skills/ui/`)
+
 - `polish-edge-states`: audits and upgrades unhappy paths and in-between states (web + SwiftUI/AppKit) — optimistic delete with Undo, in-place morphing confirmations, delayed (>300ms) progressive loading states, zero-dead-end empty searches, and earned zero-states.
 - `keyboard-first-ui`: audits and upgrades keyboard ergonomics, focus restoration, direct inline editing, discoverable chord hints, and restrained spatial continuity while keeping keyboard-triggered actions instant (0ms).
 - `tactile-ui-polish`: audits and upgrades purely visual micro-response and optical craft (web + SwiftUI/AppKit) — pointer-down press detents, custom ease-out curves, optical alignment (`text-box` trim, nested radii, `tabular-nums` / `.monospacedDigit()`), accessible rolling counters, touch-safe hover gating, and reduced motion.
 - `signature-ui-details`: finds and builds 1–2 bespoke, domain-native signature UI details under a strict taste budget while rejecting generic AI clichés (confetti, sparkles, purple glows, cutesy error jokes).
 - `declutter-ui`: pure subtraction pass (web + SwiftUI/AppKit) that cuts visual noise, duplicate confirmations, box-in-a-box framing, badge/keycap wallpaper, and chatty copy without removing load-bearing clarity or accessibility.
+
+### Codebase Evals (`skills/codebase-eval/`)
+
+- `create-codebase-eval`: turns any local or cloud GitHub repository's real history — git reverts, bug-fix PRs, PR review comment threads (accepted catches and declined false-alarm traps), issues, and clean control PRs — into a version-controlled eval suite (`.evals/`) for PR code review, coding agents, rules, skills, or classifiers, with blind holdouts, lockfile-stripped blind prompt files, and a 5-Second Scorecard.
+- `maintain-codebase-eval`: keeps an existing `.evals/` codebase eval fresh and statistically trustworthy over time — watermark-aware incremental PR/comment sync, drift and saturation audits, human noise labeling (`real` vs `noise`), Stage-1 fail-fast dev screens, and blind-holdout before/after comparisons when tuning rules, skills, or models.
+
+### Other
+
 - `game-builder`: builds playable homage games through a planner, builder, and critic loop that repeats until in-game captures hold up next to real shipped-game screenshots.
 - `game-builder-blender-assets`: companion for 3D games that authors hero characters and other camera-critical meshes in Blender and exports GLB, one asset per specialist subagent.
 - `grok-bot-story`: lets any Grok Bot build its user a personal story Page from their own activity data, an 8-step walkthrough that ends with a share card they can save or copy.
-- `create-codebase-eval`: turns any local or cloud GitHub repository's real history — git reverts, bug-fix PRs, PR review comment threads (accepted catches and declined false-alarm traps), issues, and clean control PRs — into a version-controlled eval suite (`.evals/`) for PR code review, coding agents, rules, skills, or classifiers, with blind holdouts, lockfile-stripped blind prompt files, and a 5-Second Scorecard.
-- `maintain-codebase-eval`: keeps an existing `.evals/` codebase eval fresh and statistically trustworthy over time — watermark-aware incremental PR/comment sync, drift and saturation audits, human noise labeling (`real` vs `noise`), Stage-1 fail-fast dev screens, and blind-holdout before/after comparisons when tuning rules, skills, or models.
 
 ## Codebase Evals (`create-codebase-eval` & `maintain-codebase-eval`)
 
