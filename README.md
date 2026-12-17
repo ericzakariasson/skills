@@ -41,6 +41,8 @@ npx skills add benjitaylor/skills --skill stageshow
 - `game-builder`: builds playable homage games through a planner, builder, and critic loop that repeats until in-game captures hold up next to real shipped-game screenshots.
 - `game-builder-blender-assets`: companion for 3D games that authors hero characters and other camera-critical meshes in Blender and exports GLB, one asset per specialist subagent.
 - `grok-bot-story`: lets any Grok Bot build its user a personal story Page from their own activity data, an 8-step walkthrough that ends with a share card they can save or copy.
+- `create-codebase-eval`: turns any local or cloud GitHub repository's real history — git reverts, bug-fix PRs, PR review comment threads (accepted catches and declined false-alarm traps), issues, and clean control PRs — into a version-controlled eval suite (`.evals/`) for PR code review, coding agents, rules, skills, or classifiers, with blind holdouts, lockfile-stripped pre-bundling, and a 5-Second Scorecard.
+- `maintain-codebase-eval`: keeps an existing `.evals/` codebase eval fresh and statistically trustworthy over time — watermark-aware incremental PR/comment sync, drift and saturation audits, human noise labeling (`real` vs `noise`), Stage-1 fail-fast dev screens, adaptive 2-of-3 early stopping, and blind-holdout before/after comparisons when tuning rules, skills, or models.
 
 ## Credits
 
