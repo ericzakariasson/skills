@@ -1,13 +1,13 @@
-# UI Craft Skills
+# Delight UI Skills
 
 Five focused UI craft skills for web (HTML/CSS/JS/TS/React/Vue/Svelte) and native Apple (SwiftUI/AppKit) apps. All five are report-first by default, support live isolated **Before vs. Proposed** previews via `+ preview` (delegating to Emil Kowalski's `prototype` visual picker without touching production code), and enforce zero audio.
 
 ## Install
 
-Install the full UI bundle:
+Install the full Delight UI bundle:
 
 ```bash
-npx skills add https://github.com/ericzakariasson/skills/tree/main/skills/ui
+npx skills add https://github.com/ericzakariasson/skills/tree/main/skills/delight-ui
 ```
 
 Install an individual skill:
