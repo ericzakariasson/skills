@@ -692,6 +692,9 @@ def _compute_summary(suite: Path, run_id: str) -> Dict[str, Any]:
         for c in clist:
             cid = c["id"]
             gs = grades_by_case.get(cid, [])
+            if not gs:
+                case_rows.append({"case_id": cid, "kind": c["kind"], "ok": None, "note": "Unscored (no trial output)"})
+                continue
             if arch == "detection":
                 if c["kind"] == "positive":
                     for f in c["expected"].get("findings", []):
@@ -804,14 +807,14 @@ def cmd_score(args: argparse.Namespace) -> None:
     if pos_rows:
         print("\nREAL BUGS / TASKS TESTED (dev)")
         for r in pos_rows:
-            mark = "✓" if r["ok"] else "✗"
-            status = "Caught" if r["ok"] else "Missed"
-            print(f"  {mark} {r['case_id']:<14} {status:<8} {r['note']}")
+            mark = "?" if r["ok"] is None else ("✓" if r["ok"] else "✗")
+            status = "Unscored" if r["ok"] is None else ("Caught" if r["ok"] else "Missed")
+            print(f"  {mark} {r['case_id']:<14} {status:<9} {r['note']}")
     if ctrl_rows:
         print("\nCLEAN PRS / CONTROLS TESTED (dev)")
         for r in ctrl_rows:
-            mark = "✓" if r["ok"] else "!"
-            status = "Clean" if r["ok"] else f"{r.get('imp', 1)} Flag(s)"
+            mark = "?" if r["ok"] is None else ("✓" if r["ok"] else "!")
+            status = "Unscored" if r["ok"] is None else ("Clean" if r["ok"] else f"{r.get('imp', 1)} Flag(s)")
             print(f"  {mark} {r['case_id']:<14} {status:<10} {r['note']}")
     if d["unlabeled_imp"]:
         print(f"\nNEXT          {d['unlabeled_imp']} flag(s) on clean PRs waiting for review -> `eval.py label <suite> <ex-id> real|noise`")

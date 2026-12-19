@@ -692,6 +692,9 @@ def _compute_summary(suite: Path, run_id: str) -> Dict[str, Any]:
         for c in clist:
             cid = c["id"]
             gs = grades_by_case.get(cid, [])
+            if not gs:
+                case_rows.append({"case_id": cid, "kind": c["kind"], "ok": None, "note": "Unscored (no trial output)"})
+                continue
             if arch == "detection":
                 if c["kind"] == "positive":
                     for f in c["expected"].get("findings", []):
