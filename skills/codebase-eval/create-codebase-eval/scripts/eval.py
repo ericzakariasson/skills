@@ -1104,20 +1104,22 @@ def cmd_mine(args: argparse.Namespace) -> None:
                     pr_s = (root.get("pull_request_url") or "").rsplit("/", 1)[-1]
                     accepted.append({"pr": int(pr_s) if pr_s.isdigit() else None, "date": dt, "path": root.get("path", ""), "summary": first_line(root.get("body", "")), "reply": "(outdated after push)", "pre_fix_commit": root["original_commit_id"][:11]})
 
-            rc_fx, fx_out, _ = gh_run(gh_cwd, ["pr", "list", "-R", slug, "--state", "merged", "--search", "fix OR bug OR crash OR revert", "--limit", "15", "--json", "number,title,mergedAt,mergeCommit"])
+            rc_fx, fx_out, _ = gh_run(gh_cwd, ["pr", "list", "-R", slug, "--state", "merged", "--search", "fix OR bug OR crash OR revert", "--limit", "25", "--json", "number,title,mergedAt,mergeCommit"])
             if rc_fx == 0 and fx_out.strip():
                 seen = {f.get("pr") for f in fixes if f.get("pr")}
                 for pr in json.loads(fx_out):
-                    dt = (pr.get("mergedAt") or "")[:10]
+                    dt, t = (pr.get("mergedAt") or "")[:10], pr.get("title", "")
+                    if re.search(r"^[^A-Za-z0-9]*bump\b|version packages", t, re.IGNORECASE):
+                        continue
                     if (not since_date or dt >= since_date) and pr["number"] not in seen:
-                        fixes.append({"sha": ((pr.get("mergeCommit") or {}).get("oid") or "")[:11], "date": dt, "pr": pr["number"], "subject": f"{pr.get('title', '')} (#{pr['number']})"})
+                        fixes.append({"sha": ((pr.get("mergeCommit") or {}).get("oid") or "")[:11], "date": dt, "pr": pr["number"], "subject": f"{t} (#{pr['number']})"})
 
-            rc_pr, pr_out, _ = gh_run(gh_cwd, ["pr", "list", "-R", slug, "--state", "merged", "--limit", "35", "--json", "number,title,mergedAt,additions,deletions,changedFiles,mergeCommit"])
+            rc_pr, pr_out, _ = gh_run(gh_cwd, ["pr", "list", "-R", slug, "--state", "merged", "--limit", "40", "--json", "number,title,mergedAt,additions,deletions,changedFiles,mergeCommit"])
             if rc_pr == 0 and pr_out.strip():
                 for pr in json.loads(pr_out):
                     dt, t = (pr.get("mergedAt") or "")[:10], pr.get("title", "")
                     loc = int(pr.get("additions", 0)) + int(pr.get("deletions", 0))
-                    if (since_date and dt < since_date) or re.search(r"^(revert|fix|hotfix)|release|version packages", t, re.IGNORECASE) or not (10 <= loc <= 1200):
+                    if (since_date and dt < since_date) or re.search(r"^[^A-Za-z0-9]*(revert|fix|hotfix|bump)\b|release|version packages|update translations", t, re.IGNORECASE) or not (10 <= loc <= 1200):
                         continue
                     controls.append({"pr": pr["number"], "date": dt, "sha": ((pr.get("mergeCommit") or {}).get("oid") or "")[:11], "files": pr.get("changedFiles", 0), "loc": loc, "title": t})
                     if len(controls) >= 12:
