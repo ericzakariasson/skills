@@ -1066,16 +1066,21 @@ def cmd_mine(args: argparse.Namespace) -> None:
 
             for rid, reps in replies.items():
                 root = roots.get(rid)
+                if root is None:
+                    continue
                 reps.sort(key=lambda r: r.get("created_at", ""))
-                first = root or reps[0]
+                first = root
                 dt = (reps[-1].get("created_at") or "")[:10]
                 if since_date and dt and dt < since_date:
+                    continue
+                summary = first_line(root.get("body", ""))
+                if not summary:
                     continue
                 pr_s = (first.get("pull_request_url") or "").rsplit("/", 1)[-1]
                 joined = "\n".join(r.get("body", "") for r in reps)
                 entry = {
                     "pr": int(pr_s) if pr_s.isdigit() else None, "date": dt,
-                    "path": first.get("path", ""), "summary": first_line((root or reps[0]).get("body", "")),
+                    "path": first.get("path", ""), "summary": summary,
                     "replier": (reps[-1].get("user") or {}).get("login", ""), "reply": first_line(reps[-1].get("body", ""), 120),
                     "pre_fix_commit": (first.get("original_commit_id") or "")[:11] or None,
                 }
@@ -1109,7 +1114,7 @@ def cmd_mine(args: argparse.Namespace) -> None:
                 for pr in json.loads(pr_out):
                     dt, t = (pr.get("mergedAt") or "")[:10], pr.get("title", "")
                     loc = int(pr.get("additions", 0)) + int(pr.get("deletions", 0))
-                    if (since_date and dt < since_date) or re.search(r"^(revert|fix|hotfix)|release", t, re.IGNORECASE) or not (10 <= loc <= 1200):
+                    if (since_date and dt < since_date) or re.search(r"^(revert|fix|hotfix)|release|version packages", t, re.IGNORECASE) or not (10 <= loc <= 1200):
                         continue
                     controls.append({"pr": pr["number"], "date": dt, "sha": ((pr.get("mergeCommit") or {}).get("oid") or "")[:11], "files": pr.get("changedFiles", 0), "loc": loc, "title": t})
                     if len(controls) >= 12:
