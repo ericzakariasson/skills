@@ -462,11 +462,24 @@ def cmd_split(args: argparse.Namespace) -> None:
     print(json.dumps({"newly_locked_holdout": moved, "counts": {f"{s}_{k}": cnt[(s, k)] for s in ("dev", "holdout") for k in KINDS}, "dataset_hash": dataset_hash(cases)}, indent=2))
 
 
+def _default_task(arch: str) -> str:
+    if arch == "detection":
+        return (
+            "Review this pull request diff and surrounding file context for real bugs, logic errors, "
+            "edge cases, security/concurrency issues, and behavioral regressions. "
+            "Report concrete defects as `severity: \"important\"`, minor suggestions as `severity: \"nit\"`, "
+            "or return an empty `findings` array if the change is clean."
+        )
+    if arch == "classification":
+        return "Classify this artifact according to the active rules and label schema."
+    return "Implement the requested fix cleanly inside your isolated worktree."
+
+
 def _read_repo_context(cfg: Dict[str, Any]) -> str:
     parts = []
     repo = Path(cfg["repo_root"]).resolve() if cfg.get("repo_root") else None
-    if cfg["sut"].get("instructions"):
-        parts.append("## Instructions\n" + cfg["sut"]["instructions"])
+    instr = cfg["sut"].get("instructions") or _default_task(cfg.get("archetype", "detection"))
+    parts.append("## Instructions\n" + instr)
     if repo and (repo / "AGENTS.md").is_file():
         parts.append("## Repository Context (AGENTS.md)\n" + (repo / "AGENTS.md").read_text(encoding="utf-8", errors="replace")[:16000])
     rf = cfg["sut"].get("rules_file")
@@ -565,7 +578,7 @@ def cmd_prep(args: argparse.Namespace) -> None:
         elif inp.get("type") == "git_task":
             sections.append(f"## Base Commit\n`{(inp.get('ref') or {}).get('base', '')}` — perform all edits strictly inside your isolated worktree.")
         if args.cmd:
-            sections.append("## Output Format\n" + _schema_instructions(arch, tid) + "\nReply with ONLY the raw JSON object to stdout (no markdown fences, no prose, no file writes).")
+            sections.append("## Output Format\nFirst briefly trace the changed code paths and invariants. Then end your response with a single ```json ... ``` block containing ONLY:\n" + _schema_instructions(arch, tid) + "\nDo not write any files.")
         else:
             sections.append("## Output Format\n" + _schema_instructions(arch, tid) + f"\nWrite the JSON object to `{out_path}`.")
         blind_path.write_text("\n\n".join(s for s in sections if s) + "\n", encoding="utf-8")

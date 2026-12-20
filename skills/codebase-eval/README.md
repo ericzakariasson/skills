@@ -48,3 +48,39 @@ CLEAN PRS / CONTROLS TESTED (dev)
   ✓ pr-214         Clean    2 minor notes
   ! pr-218         1 Flag(s) [ex-3a91c0f2b1] Deleted test coverage for still-live fallback branch
 ```
+
+## Real OSS Results (Zero-Clone)
+
+Tested end-to-end with zero local clones (`eval.py init --github <owner/repo>`) on post-cutoff Oct–Dec 2026 PRs across 5 active open-source repositories spanning Go, TypeScript, JavaScript, Python, and Rust.
+
+### 5-Repo Before → After (`Baseline` vs `+ REVIEW.md`)
+
+Each repo used **12 real PRs** (6 review-caught pre-fix bugs + 6 matched 0-comment merged controls) with a **chronological 50/50 split** (older 6 PRs in `dev`, newest 6 PRs sealed in `holdout`). Each repo's `REVIEW.md` was authored strictly from its public `AGENTS.md` + `dev`-only baseline errors — never seeing any holdout PR — and all trials were graded by an independent headless judge.
+
+#### Claude Sonnet 4.6 (`baseline` → `+ REVIEW.md`)
+
+| Repo | Language | Dev Bugs | Blind Holdout Bugs | Dev Flags/Clean PR | Blind Holdout Flags/Clean PR |
+| --- | --- | --- | --- | --- | --- |
+| [`caddyserver/caddy`](https://github.com/caddyserver/caddy) | Go | 1/3 → 1/3 | 0/3 → 0/3 | 1.33 → 0.33 | 0.67 → 0.67 |
+| [`vercel/ai`](https://github.com/vercel/ai) | TypeScript | 0/3 → 1/3 | 1/3 → 1/2 | 1.67 → 1.33 | 1.33 → 1.00 |
+| [`sveltejs/svelte`](https://github.com/sveltejs/svelte) | JS / TS | 0/3 → 2/3 | 0/3 → 0/3 | 1.33 → 1.50 | 1.67 → 0.67 |
+| [`vllm-project/vllm`](https://github.com/vllm-project/vllm) | Python | 0/3 → 0/3 | 0/3 → 0/3 | 1.67 → 1.33 | 2.00 → 1.00 |
+| [`astral-sh/ruff`](https://github.com/astral-sh/ruff) | Rust | 0/3 → 0/3 | 0/3 → 0/3 | 0.33 → 0.67 | 0.67 → 0.67 |
+| **Total (5 repos)** | | **1/15 → 4/15** | **1/15 → 1/14** | **1.27 → 1.00 (-21%)** | **1.27 → 0.80 (-37%)** |
+
+#### Claude Opus 4.6 (`clean-baseline` → `+ REVIEW.md`, with surrounding file snapshots)
+
+| Repo | Language | Dev Bugs | Blind Holdout Bugs | Dev Flags/Clean PR | Blind Holdout Flags/Clean PR |
+| --- | --- | --- | --- | --- | --- |
+| [`caddyserver/caddy`](https://github.com/caddyserver/caddy) | Go | 0/3 → 2/3 | 0/3 → 0/3 | 0.00 → 0.00 | 0.00 → 0.00 |
+| [`vercel/ai`](https://github.com/vercel/ai) | TypeScript | 0/3 → 0/3 | 0/2 → 0/3 | 0.00 → 0.00 | 0.00 → 0.00 |
+| [`sveltejs/svelte`](https://github.com/sveltejs/svelte) | JS / TS | 0/3 → 0/2 | 0/3 → 0/3 | 0.00 → 0.00 | 0.00 → 0.00 |
+| [`vllm-project/vllm`](https://github.com/vllm-project/vllm) | Python | 0/3 → 0/3 | 0/3 → 0/3 | 0.33 → 0.00 | 0.33 → 0.00 |
+| [`astral-sh/ruff`](https://github.com/astral-sh/ruff) | Rust | 0/3 → 0/3 | 0/3 → 0/3 | 0.00 → 0.00 | 0.00 → 0.00 |
+| **Total (5 repos)** | | **0/15 → 2/14** | **0/14 → 0/15** | **0.07 → 0.00** | **0.07 → 0.00** |
+
+### Three Key Findings
+
+1. **`REVIEW.md` reliably cuts false-alarm noise on unseen PRs:** Across all 5 repos, adding a concise `REVIEW.md` cut blind-holdout clean-PR noise by **-37%** on Sonnet 4.6 (`1.27 → 0.80` flags/clean PR; Svelte `-60%`, vLLM `-50%`) and drove Opus 4.6 noise to **0.00 flags/clean PR** across all 5 repos.
+2. **Without a blind holdout, `REVIEW.md` edits fool you via dev overfitting:** On `sveltejs/svelte` (Sonnet 4.6) and `caddyserver/caddy` (Opus 4.6), `dev` recall jumped **0% → 67%** while **blind holdout stayed 0%**. A locked holdout catches rules that memorize past bugs instead of generalizing to future PRs.
+3. **For catching deep cross-file bugs, reasoning capability matters more than rules alone:** In separate smoke runs across 6 OSS repos (`astral-sh/ruff`, `caddyserver/caddy`, `vercel/ai`, `fastapi/fastapi`, `honojs/hono`, `vitejs/vite`), a frontier reasoning reviewer caught **6/14 (43%)** of real pre-merge bugs blind at `important` (including [`astral-sh/ruff#31993`](https://github.com/astral-sh/ruff/pull/31993), [`#32012`](https://github.com/astral-sh/ruff/pull/32012), [`caddyserver/caddy#8205`](https://github.com/caddyserver/caddy/pull/8205), [`#8369`](https://github.com/caddyserver/caddy/pull/8369), [`vercel/ai#26392`](https://github.com/vercel/ai/pull/26392), and [`fastapi/fastapi#16350`](https://github.com/fastapi/fastapi/pull/16350)) — and even caught real bugs already merged to `main` on 0-comment PRs, including [`vercel/ai#26460`](https://github.com/vercel/ai/pull/26460) (`mediaProcessing` added to the schema/docs without wiring it into GenerateContent) and [`vitejs/vite#24478`](https://github.com/vitejs/vite/pull/24478) (hoisted `cssCodeSplit` check regressed from `this.environment.config` to root `config`).
