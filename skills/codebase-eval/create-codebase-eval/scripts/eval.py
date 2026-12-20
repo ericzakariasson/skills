@@ -45,7 +45,8 @@ LARGE_DIFF_LINES = 1500
 
 NOISE_GLOBS = (
     "bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-    "Cargo.lock", "poetry.lock", "Gemfile.lock", "composer.lock", "go.sum",
+    "Cargo.lock", "poetry.lock", "uv.lock", "pdm.lock", "pixi.lock", "flake.lock",
+    "Gemfile.lock", "composer.lock", "go.sum",
     "MODULE.bazel.lock", "schema.graphql", "skills-sync-lock.json",
     "Package.resolved", "*.pbxproj", "*.xcstrings", "*.snap",
     "*.min.js", "*.min.css", "dist/*", "build/*", ".next/*",
