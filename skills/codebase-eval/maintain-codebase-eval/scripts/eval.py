@@ -195,6 +195,48 @@ def strip_diff_noise(raw_diff: str) -> Tuple[str, int, int, List[str]]:
     return "".join(kept), raw_n, clean_n, files
 
 
+def _hunk_windows(diff_text: str) -> Dict[str, List[Tuple[int, int]]]:
+    wins: Dict[str, List[Tuple[int, int]]] = {}
+    cur = ""
+    for ln in diff_text.splitlines():
+        if ln.startswith("diff --git "):
+            m = re.match(r"^diff --git a/(.+?) b/(.+?)$", ln)
+            cur = m.group(2) if m else ""
+        elif cur and ln.startswith("@@ "):
+            m = re.search(r"\+(\d+)(?:,(\d+))?", ln)
+            if m:
+                start = int(m.group(1))
+                span = int(m.group(2)) if m.group(2) is not None else 1
+                wins.setdefault(cur, []).append((max(1, start - 80), start + max(1, span) + 80))
+    return wins
+
+
+def _slice_around_hunks(txt: str, ranges: List[Tuple[int, int]], budget: int) -> str:
+    if len(txt) <= budget:
+        return txt
+    if not ranges:
+        return txt[:budget] + "\n... [truncated] ...\n"
+    lines = txt.splitlines()
+    merged: List[List[int]] = []
+    for a, b in sorted(ranges):
+        a, b = max(1, a), min(len(lines), b)
+        if merged and a <= merged[-1][1] + 5:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    parts, used = [], 0
+    for a, b in merged:
+        block = f"// lines {a}-{b} of {len(lines)}\n" + "\n".join(f"{i}: {lines[i-1]}" for i in range(a, b + 1))
+        if used + len(block) > budget:
+            rem = budget - used
+            if rem > 200:
+                parts.append(block[:rem] + "\n... [truncated] ...")
+            break
+        parts.append(block)
+        used += len(block)
+    return "\n\n".join(parts)
+
+
 def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     inp = case.get("input", {})
     itype = inp.get("type")
@@ -204,7 +246,7 @@ def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -
     ref = inp.get("ref") or {}
     if bpath.is_file():
         cached = read_json(bpath)
-        if (cached.get("base") == ref.get("base") and cached.get("head") == ref.get("head")) or (cached.get("pr") and cached.get("pr") == inp.get("pr")):
+        if cached.get("snapshot_v") == 2 and ((cached.get("base") == ref.get("base") and cached.get("head") == ref.get("head")) or (cached.get("pr") and cached.get("pr") == inp.get("pr"))):
             return cached
 
     repo = Path(cfg["repo_root"]).resolve() if cfg.get("repo_root") else None
@@ -234,19 +276,31 @@ def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -
     truncated = len(clean_diff) > 48000
     diff_text = clean_diff[:48000] + ("\n... [diff truncated] ...\n" if truncated else "")
 
-    if repo and (repo / ".git").exists() and head:
-        used = 0
-        for fpath in list(dict.fromkeys(list(inp.get("files") or []) + changed_files)):
-            if used >= 20000:
+    if head and ((repo and (repo / ".git").exists()) or slug):
+        wins = _hunk_windows(clean_diff)
+        ordered = list(dict.fromkeys(list(inp.get("files") or []) + changed_files))
+        # Prioritize production source files over tests/docs so context budget focuses on changed logic
+        ordered.sort(key=lambda f: (1 if re.search(r"(^|/)(tests?|__tests__|docs?|examples?)/|(\.|_)(test|spec)\.", f, re.IGNORECASE) else 0))
+        used, max_total, per_file = 0, 32000, 9000
+        for fpath in ordered:
+            if used >= max_total:
                 break
-            rc, txt = git_run(repo, ["show", f"{head}:{fpath}"])
-            if rc == 0 and txt:
-                chunk = txt[: min(5000, 20000 - used)]
-                snapshots[fpath] = chunk + ("\n... [truncated] ...\n" if len(txt) > len(chunk) else "")
+            txt = ""
+            if repo and (repo / ".git").exists():
+                rc, out = git_run(repo, ["show", f"{head}:{fpath}"])
+                if rc == 0:
+                    txt = out
+            elif slug:
+                rc, out, _ = gh_run(Path.cwd(), ["api", "-H", "Accept: application/vnd.github.raw", f"repos/{slug}/contents/{fpath}?ref={head}"])
+                if rc == 0:
+                    txt = out
+            if txt:
+                chunk = _slice_around_hunks(txt, wins.get(fpath, []), min(per_file, max_total - used))
+                snapshots[fpath] = chunk
                 used += len(chunk)
 
     bundle = {
-        "base": base, "head": head, "pr": pr_num,
+        "snapshot_v": 2, "base": base, "head": head, "pr": pr_num,
         "raw_lines": raw_n, "clean_lines": clean_n, "stripped_lines": max(0, raw_n - clean_n),
         "changed_files": changed_files, "diff": diff_text, "snapshots": snapshots,
     }
@@ -255,17 +309,35 @@ def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -
 
 
 def extract_json_obj(text: str) -> Dict[str, Any]:
-    s = text.strip()
-    m = re.search(r"```(?:json)?\s*(\{[\s\S]*\})\s*```", s)
-    if m:
-        s = m.group(1)
-    try:
-        return json.loads(s)
-    except json.JSONDecodeError:
-        a, b = s.find("{"), s.rfind("}")
-        if a != -1 and b > a:
-            return json.loads(s[a : b + 1])
-        raise
+    dec = json.JSONDecoder()
+    # 1. Prefer the last fenced ```json ... ``` object
+    for m in reversed(list(re.finditer(r"```json\s*(\{[\s\S]*?\})\s*```", text, re.IGNORECASE))):
+        try:
+            obj = json.loads(m.group(1))
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+    # 2. Scan all '{' positions via raw_decode; prefer last dict carrying eval schema keys
+    cands: List[Dict[str, Any]] = []
+    pos = 0
+    while True:
+        idx = text.find("{", pos)
+        if idx == -1:
+            break
+        try:
+            obj, end = dec.raw_decode(text, idx)
+            if isinstance(obj, dict):
+                cands.append(obj)
+            pos = max(idx + 1, end)
+        except json.JSONDecodeError:
+            pos = idx + 1
+    for obj in reversed(cands):
+        if any(k in obj for k in ("findings", "trial_id", "label", "response")):
+            return obj
+    if cands:
+        return cands[-1]
+    raise ValueError("No valid JSON object found in model output")
 
 
 def first_line(body: str, limit: int = 110) -> str:

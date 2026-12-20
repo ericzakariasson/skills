@@ -309,17 +309,35 @@ def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -
 
 
 def extract_json_obj(text: str) -> Dict[str, Any]:
-    s = text.strip()
-    m = re.search(r"```(?:json)?\s*(\{[\s\S]*\})\s*```", s)
-    if m:
-        s = m.group(1)
-    try:
-        return json.loads(s)
-    except json.JSONDecodeError:
-        a, b = s.find("{"), s.rfind("}")
-        if a != -1 and b > a:
-            return json.loads(s[a : b + 1])
-        raise
+    dec = json.JSONDecoder()
+    # 1. Prefer the last fenced ```json ... ``` object
+    for m in reversed(list(re.finditer(r"```json\s*(\{[\s\S]*?\})\s*```", text, re.IGNORECASE))):
+        try:
+            obj = json.loads(m.group(1))
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+    # 2. Scan all '{' positions via raw_decode; prefer last dict carrying eval schema keys
+    cands: List[Dict[str, Any]] = []
+    pos = 0
+    while True:
+        idx = text.find("{", pos)
+        if idx == -1:
+            break
+        try:
+            obj, end = dec.raw_decode(text, idx)
+            if isinstance(obj, dict):
+                cands.append(obj)
+            pos = max(idx + 1, end)
+        except json.JSONDecodeError:
+            pos = idx + 1
+    for obj in reversed(cands):
+        if any(k in obj for k in ("findings", "trial_id", "label", "response")):
+            return obj
+    if cands:
+        return cands[-1]
+    raise ValueError("No valid JSON object found in model output")
 
 
 def first_line(body: str, limit: int = 110) -> str:
