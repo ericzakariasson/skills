@@ -195,6 +195,48 @@ def strip_diff_noise(raw_diff: str) -> Tuple[str, int, int, List[str]]:
     return "".join(kept), raw_n, clean_n, files
 
 
+def _hunk_windows(diff_text: str) -> Dict[str, List[Tuple[int, int]]]:
+    wins: Dict[str, List[Tuple[int, int]]] = {}
+    cur = ""
+    for ln in diff_text.splitlines():
+        if ln.startswith("diff --git "):
+            m = re.match(r"^diff --git a/(.+?) b/(.+?)$", ln)
+            cur = m.group(2) if m else ""
+        elif cur and ln.startswith("@@ "):
+            m = re.search(r"\+(\d+)(?:,(\d+))?", ln)
+            if m:
+                start = int(m.group(1))
+                span = int(m.group(2)) if m.group(2) is not None else 1
+                wins.setdefault(cur, []).append((max(1, start - 80), start + max(1, span) + 80))
+    return wins
+
+
+def _slice_around_hunks(txt: str, ranges: List[Tuple[int, int]], budget: int) -> str:
+    if len(txt) <= budget:
+        return txt
+    if not ranges:
+        return txt[:budget] + "\n... [truncated] ...\n"
+    lines = txt.splitlines()
+    merged: List[List[int]] = []
+    for a, b in sorted(ranges):
+        a, b = max(1, a), min(len(lines), b)
+        if merged and a <= merged[-1][1] + 5:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    parts, used = [], 0
+    for a, b in merged:
+        block = f"// lines {a}-{b} of {len(lines)}\n" + "\n".join(f"{i}: {lines[i-1]}" for i in range(a, b + 1))
+        if used + len(block) > budget:
+            rem = budget - used
+            if rem > 200:
+                parts.append(block[:rem] + "\n... [truncated] ...")
+            break
+        parts.append(block)
+        used += len(block)
+    return "\n\n".join(parts)
+
+
 def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     inp = case.get("input", {})
     itype = inp.get("type")
@@ -204,7 +246,7 @@ def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -
     ref = inp.get("ref") or {}
     if bpath.is_file():
         cached = read_json(bpath)
-        if (cached.get("base") == ref.get("base") and cached.get("head") == ref.get("head")) or (cached.get("pr") and cached.get("pr") == inp.get("pr")):
+        if cached.get("snapshot_v") == 2 and ((cached.get("base") == ref.get("base") and cached.get("head") == ref.get("head")) or (cached.get("pr") and cached.get("pr") == inp.get("pr"))):
             return cached
 
     repo = Path(cfg["repo_root"]).resolve() if cfg.get("repo_root") else None
@@ -234,19 +276,31 @@ def fetch_clean_bundle(suite: Path, cfg: Dict[str, Any], case: Dict[str, Any]) -
     truncated = len(clean_diff) > 48000
     diff_text = clean_diff[:48000] + ("\n... [diff truncated] ...\n" if truncated else "")
 
-    if repo and (repo / ".git").exists() and head:
-        used = 0
-        for fpath in list(dict.fromkeys(list(inp.get("files") or []) + changed_files)):
-            if used >= 20000:
+    if head and ((repo and (repo / ".git").exists()) or slug):
+        wins = _hunk_windows(clean_diff)
+        ordered = list(dict.fromkeys(list(inp.get("files") or []) + changed_files))
+        # Prioritize production source files over tests/docs so context budget focuses on changed logic
+        ordered.sort(key=lambda f: (1 if re.search(r"(^|/)(tests?|__tests__|docs?|examples?)/|(\.|_)(test|spec)\.", f, re.IGNORECASE) else 0))
+        used, max_total, per_file = 0, 32000, 9000
+        for fpath in ordered:
+            if used >= max_total:
                 break
-            rc, txt = git_run(repo, ["show", f"{head}:{fpath}"])
-            if rc == 0 and txt:
-                chunk = txt[: min(5000, 20000 - used)]
-                snapshots[fpath] = chunk + ("\n... [truncated] ...\n" if len(txt) > len(chunk) else "")
+            txt = ""
+            if repo and (repo / ".git").exists():
+                rc, out = git_run(repo, ["show", f"{head}:{fpath}"])
+                if rc == 0:
+                    txt = out
+            elif slug:
+                rc, out, _ = gh_run(Path.cwd(), ["api", "-H", "Accept: application/vnd.github.raw", f"repos/{slug}/contents/{fpath}?ref={head}"])
+                if rc == 0:
+                    txt = out
+            if txt:
+                chunk = _slice_around_hunks(txt, wins.get(fpath, []), min(per_file, max_total - used))
+                snapshots[fpath] = chunk
                 used += len(chunk)
 
     bundle = {
-        "base": base, "head": head, "pr": pr_num,
+        "snapshot_v": 2, "base": base, "head": head, "pr": pr_num,
         "raw_lines": raw_n, "clean_lines": clean_n, "stripped_lines": max(0, raw_n - clean_n),
         "changed_files": changed_files, "diff": diff_text, "snapshots": snapshots,
     }
@@ -492,7 +546,10 @@ def cmd_prep(args: argparse.Namespace) -> None:
             sections.append("## Artifact\n" + (p_val if isinstance(p_val, str) else json.dumps(p_val, indent=2)))
         elif inp.get("type") == "git_task":
             sections.append(f"## Base Commit\n`{(inp.get('ref') or {}).get('base', '')}` — perform all edits strictly inside your isolated worktree.")
-        sections.append("## Output Format\n" + _schema_instructions(arch, tid) + f"\nWrite the JSON object to `{out_path}`.")
+        if args.cmd:
+            sections.append("## Output Format\n" + _schema_instructions(arch, tid) + "\nReply with ONLY the raw JSON object to stdout (no markdown fences, no prose, no file writes).")
+        else:
+            sections.append("## Output Format\n" + _schema_instructions(arch, tid) + f"\nWrite the JSON object to `{out_path}`.")
         blind_path.write_text("\n\n".join(s for s in sections if s) + "\n", encoding="utf-8")
 
         trials_meta[tid] = {
@@ -519,12 +576,19 @@ def cmd_prep(args: argparse.Namespace) -> None:
 
         def run_one(t: Dict[str, Any]) -> bool:
             prompt_text = Path(t["blind_path"]).read_text(encoding="utf-8")
-            proc = subprocess.run(args.cmd, input=prompt_text, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
+            proc = subprocess.run(args.cmd, input=prompt_text, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=240)
+            out_p = Path(t["output_path"])
             if proc.returncode != 0:
                 return False
-            obj = extract_json_obj(proc.stdout)
+            try:
+                obj = extract_json_obj(proc.stdout)
+            except Exception:
+                if out_p.is_file():
+                    obj = read_json(out_p)
+                else:
+                    return False
             obj["trial_id"] = t["trial_id"]
-            write_json(Path(t["output_path"]), obj)
+            write_json(out_p, obj)
             return True
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:

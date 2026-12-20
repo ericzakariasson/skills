@@ -492,7 +492,10 @@ def cmd_prep(args: argparse.Namespace) -> None:
             sections.append("## Artifact\n" + (p_val if isinstance(p_val, str) else json.dumps(p_val, indent=2)))
         elif inp.get("type") == "git_task":
             sections.append(f"## Base Commit\n`{(inp.get('ref') or {}).get('base', '')}` — perform all edits strictly inside your isolated worktree.")
-        sections.append("## Output Format\n" + _schema_instructions(arch, tid) + f"\nWrite the JSON object to `{out_path}`.")
+        if args.cmd:
+            sections.append("## Output Format\n" + _schema_instructions(arch, tid) + "\nReply with ONLY the raw JSON object to stdout (no markdown fences, no prose, no file writes).")
+        else:
+            sections.append("## Output Format\n" + _schema_instructions(arch, tid) + f"\nWrite the JSON object to `{out_path}`.")
         blind_path.write_text("\n\n".join(s for s in sections if s) + "\n", encoding="utf-8")
 
         trials_meta[tid] = {
@@ -519,12 +522,19 @@ def cmd_prep(args: argparse.Namespace) -> None:
 
         def run_one(t: Dict[str, Any]) -> bool:
             prompt_text = Path(t["blind_path"]).read_text(encoding="utf-8")
-            proc = subprocess.run(args.cmd, input=prompt_text, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
+            proc = subprocess.run(args.cmd, input=prompt_text, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=240)
+            out_p = Path(t["output_path"])
             if proc.returncode != 0:
                 return False
-            obj = extract_json_obj(proc.stdout)
+            try:
+                obj = extract_json_obj(proc.stdout)
+            except Exception:
+                if out_p.is_file():
+                    obj = read_json(out_p)
+                else:
+                    return False
             obj["trial_id"] = t["trial_id"]
-            write_json(Path(t["output_path"]), obj)
+            write_json(out_p, obj)
             return True
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
